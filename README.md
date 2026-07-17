@@ -1,186 +1,346 @@
 # VaultTrace
 
-VaultTrace is an early-stage prototype for detecting possible authenticated
-session hijacking. Its current implementation analyzes a sequence of events
-within each session and produces a deterministic, explainable risk decision.
+> AI-assisted detection of authenticated session hijacking using behavioural anomaly detection and explainable risk scoring.
 
-## Problem statement
+VaultTrace is an early-stage cybersecurity prototype designed to detect **authenticated session hijacking** in online banking.
 
-Login controls such as passwords and multi-factor authentication protect the
-creation of an authenticated session. If an attacker steals an already-issued
-session cookie or token, however, the attacker may reuse that authenticated
-session without submitting the password or completing MFA again. Detection
-therefore needs to look beyond login success and examine whether the network,
-device, navigation, beneficiary, and transfer behavior changes during the
-session.
+Unlike traditional login security, VaultTrace focuses on what happens **after authentication**. It combines behavioural anomaly detection with an explainable rule engine to identify suspicious authenticated sessions before high-value transactions are completed.
 
-VaultTrace currently demonstrates that analysis as a local, rule-based Python
-prototype. It is not a production security control.
+The current implementation is a local Python prototype intended for demonstration and experimentation. It is **not** a production security system.
 
-## What is implemented
+---
 
-The working prototype currently provides:
+# The Problem
 
-- a synthetic event generator for normal and controlled hijacking scenarios;
-- a checked-in CSV containing 505 events across 101 sessions;
-- chronological, session-level feature extraction;
-- a deterministic risk score from 0 to 100;
-- `NORMAL`, `WATCH`, and `HIGH` risk levels;
-- `ALLOW`, `VERIFY`, `HOLD`, and `TERMINATE` recommendations;
-- human-readable triggered indicators and explanations;
-- a command-line detector; and
-- five unit tests covering normal behavior, environment changes, risky
-  beneficiary transfers, the controlled hijacking session, and label leakage.
+Modern authentication methods such as passwords, OTPs and MFA protect the creation of an authenticated session.
 
-The detector uses these observable session signals:
+However, attackers increasingly steal **already-authenticated session cookies or tokens** using infostealer malware or browser compromise.
 
-- IP address change;
-- ASN change;
-- country change;
-- device-fingerprint change;
-- TLS-fingerprint change;
-- minimum navigation time in milliseconds;
-- creation of a new beneficiary;
-- maximum transfer-attempt amount;
-- transfer attempt to a new beneficiary; and
-- time between beneficiary creation and the transfer attempt.
+Because the attacker reuses an already valid session, the bank often sees:
 
-All weights and thresholds are centralized in `SCORING_CONFIG` in
-`backend/app/detection/risk_engine.py`. The score is deliberately explainable:
-each triggered rule contributes a visible number of points and a readable
-indicator.
+- successful authentication
+- valid session token
+- authenticated customer
 
-### Evaluation-only label
+Traditional login security has already done its job.
 
-`is_hijacked` is evaluation-only ground truth. It is **never used as a detector
-feature or scoring input**. Likewise, `event_id`, `session_id`, and `user_id` are
-not scoring inputs; `session_id` is used only to group events and identify the
-reported result.
+Detection therefore needs to observe behavioural changes throughout the session rather than relying solely on login events.
 
-## Synthetic dataset
+---
 
-`backend/data/session_events.csv` contains 505 events across 101 sessions:
+# Our Approach
 
-- 100 generated normal sessions with five events each; and
-- one controlled five-event hijacking scenario that changes network, country,
-  device, and TLS context before creating a beneficiary and attempting a large
-  transfer.
+VaultTrace combines two independent detection methods.
 
-The data is intentionally simple and suitable for demonstrating the pipeline,
-not for measuring real-world accuracy. No accuracy claim is made.
+### Explainable Rule Engine
 
-## Windows PowerShell setup
+Detects observable security indicators such as:
+
+- IP address changes
+- ASN changes
+- Country changes
+- Device fingerprint changes
+- TLS fingerprint changes
+- Navigation timing anomalies
+- New beneficiary creation
+- Large transfer attempts
+- Rapid transfer after beneficiary creation
+
+Each indicator contributes a configurable number of points toward a transparent risk score.
+
+---
+
+### Machine Learning Pipeline
+
+VaultTrace also includes an Isolation Forest anomaly detection pipeline.
+
+Instead of using manually written rules alone, the model learns what **normal banking behaviour** looks like from historical session features.
+
+The ML pipeline:
+
+1. Generates synthetic banking sessions
+2. Builds behavioural training datasets
+3. Extracts numerical behavioural features
+4. Trains an Isolation Forest
+5. Produces anomaly scores
+6. Combines ML output with explainable rules
+
+The ML model is intended to **complement** deterministic rules rather than replace them.
+
+---
+
+# Architecture
+
+```
+                    Session Events
+                          │
+                          ▼
+               Feature Engineering
+                          │
+          ┌───────────────┴───────────────┐
+          ▼                               ▼
+ Isolation Forest                 Rule Engine
+          │                               │
+          └───────────────┬───────────────┘
+                          ▼
+                  Hybrid Risk Score
+                          ▼
+              Explainable Recommendation
+```
+
+---
+
+# Features
+
+Current implementation includes:
+
+- Synthetic banking session generator
+- Synthetic ML training dataset generator
+- Behavioural feature engineering
+- Isolation Forest anomaly detection
+- Explainable rule-based scoring
+- Human-readable explanations
+- Session risk scoring
+- Risk classifications
+- Command-line detector
+- Unit tests
+
+---
+
+# Behavioural Signals
+
+The current detector evaluates signals including:
+
+- IP address change
+- ASN change
+- Country change
+- Device fingerprint change
+- TLS fingerprint change
+- Navigation timing
+- New beneficiary creation
+- Maximum transfer amount
+- Transfer to a newly created beneficiary
+- Time between beneficiary creation and transfer
+- Login hour deviation
+- Transaction behaviour features
+
+---
+
+# Explainability
+
+Unlike black-box fraud models, VaultTrace explains every decision.
+
+Each session includes:
+
+- triggered indicators
+- anomaly score
+- explainable rule score
+- overall risk level
+- recommended action
+
+The system currently supports:
+
+- NORMAL
+- WATCH
+- HIGH
+
+Recommended actions include:
+
+- ALLOW
+- VERIFY
+- HOLD
+- TERMINATE
+
+---
+
+# Machine Learning
+
+The prototype currently uses:
+
+- Isolation Forest
+- scikit-learn
+- Pandas
+- NumPy
+
+Training is performed entirely on synthetic session-level behavioural data.
+
+The trained model is stored locally for later inference.
+
+---
+
+# Synthetic Dataset
+
+The repository currently contains two datasets.
+
+### Session Events
+
+Used by the explainable rule engine.
+
+Contains synthetic banking events representing:
+
+- normal sessions
+- controlled authenticated session hijacking
+
+---
+
+### Training Dataset
+
+Used for Isolation Forest training.
+
+Contains behavioural session features extracted from synthetic banking activity.
+
+The datasets are intended solely for demonstrating the pipeline and **should not be interpreted as production-quality fraud data.**
+
+---
+
+# Repository Structure
+
+```
+vaulttrace/
+
+README.md
+
+backend/
+│
+├── app/
+│   ├── data/
+│   │   ├── generate_sessions.py
+│   │   └── generate_training_data.py
+│   │
+│   ├── detection/
+│   │   ├── ml_features.py
+│   │   ├── train_isolation_forest.py
+│   │   ├── risk_engine.py
+│   │   ├── feature_engineering.py
+│   │   └── explanations.py
+│   │
+│   ├── config.py
+│   ├── main.py
+│   ├── schemas.py
+│   └── services/
+│       └── demo_service.py
+│
+├── models/
+│   └── isolation_forest.joblib
+│
+├── requirements.txt
+│
+└── tests/
+    └── test_risk_engine.py
+
+data/
+├── session_events.csv
+├── training_sessions.csv
+└── isolation_forest_results.csv
+```
+
+---
+
+# Installation
 
 From the repository root:
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
+
 python -m pip install --upgrade pip
 python -m pip install -r backend\requirements.txt
 ```
 
-If PowerShell blocks activation, the commands below can instead be run by
-replacing `python` with `.\.venv\Scripts\python.exe` from the repository root.
+---
 
-## Commands
+# Running the Project
 
-Regenerate the synthetic dataset from the repository root:
+Generate synthetic session events:
 
 ```powershell
 cd backend
 python -m app.data.generate_sessions
 ```
 
-This overwrites `backend/data/session_events.csv` with fresh timestamps, UUIDs,
-and randomized normal navigation times.
-
-Run the detector:
+Generate ML training data:
 
 ```powershell
-cd backend
+python app/data/generate_training_data.py
+```
+
+Train the Isolation Forest:
+
+```powershell
+python app/detection/train_isolation_forest.py
+```
+
+Run the explainable detector:
+
+```powershell
 python -m app.detection.risk_engine data/session_events.csv
 ```
 
-Run the tests:
+Run tests:
 
 ```powershell
-cd backend
 python -m unittest discover -s tests -v
 ```
 
-Each command assumes it starts at the repository root. If already inside
-`backend`, omit the repeated `cd backend`.
+---
 
-## Example result
+# Current Status
 
-The CLI prints a summary followed by details for non-normal sessions. A `HIGH`
-risk result whose score falls in the configured `HOLD` range is formatted like
-this:
+Implemented
 
-```text
-<session-id> | score=70 | level=HIGH | action=HOLD
-  - IP address changed during the session
-  - ASN changed during the session
-  - Device fingerprint changed during the session
-  HIGH risk (70/100): ... Recommended action: HOLD.
-```
+- Synthetic banking session generation
+- Behavioural feature engineering
+- Explainable rule engine
+- Isolation Forest anomaly detection
+- Hybrid risk scoring prototype
+- Local command-line workflow
 
-With the checked-in dataset, the single controlled hijacking session triggers
-all configured indicators, scores 100, and receives `TERMINATE`; the other 100
-sessions are `NORMAL`.
+In Progress
 
-## Repository structure
+- FastAPI backend
+- REST endpoints
+- React dashboard
+- Session timeline visualisation
+- Live event ingestion
 
-```text
-vaulttrace/
-|-- README.md
-`-- backend/
-    |-- README.md
-    |-- requirements.txt
-    |-- data/
-    |   `-- session_events.csv
-    |-- tests/
-    |   `-- test_risk_engine.py
-    `-- app/
-        |-- main.py
-        |-- config.py
-        |-- schemas.py
-        |-- data/
-        |   `-- generate_sessions.py
-        |-- detection/
-        |   |-- feature_engineering.py
-        |   |-- risk_engine.py
-        |   `-- explanations.py
-        `-- services/
-            `-- demo_service.py
-```
+---
 
-`main.py`, `config.py`, `explanations.py`, and `demo_service.py` are currently
-empty placeholders. `schemas.py` contains preliminary response models, but no
-API currently uses them.
+# Limitations
 
-## Current limitations
+Current limitations include:
 
-- The dataset has only one controlled hijacking session and little normal
-  behavioral variation.
-- The rules and thresholds are manually configured rather than learned or
-  calibrated from production data.
-- The synthetic scenario makes suspicious changes unusually clear.
-- There is no real-time event ingestion, persistence layer, authentication, or
-  deployment configuration.
-- There is no trained machine-learning model or accuracy evaluation.
-- There is no FastAPI application or endpoint.
-- There is no frontend or dashboard.
+- Entirely synthetic data
+- Limited behavioural diversity
+- No production telemetry
+- Offline model training only
+- No continuous learning
+- No persistence layer
+- No authentication service
+- No deployment infrastructure
+- No frontend integration yet
 
-## Roadmap (planned, not implemented)
+---
 
-The following items are future work and do not currently exist:
+# Roadmap
 
-1. Add realistic variation to normal and hijacked synthetic sessions, followed
-   by representative labeled data when available.
-2. Add an Isolation Forest anomaly signal and evaluate it separately from the
-   deterministic rules without using `is_hijacked` as an input.
-3. Expose the detector through a FastAPI service.
-4. Build a React dashboard for session timelines, indicators, explanations,
-   and recommended actions.
+Future work includes:
+
+- Richer synthetic behavioural scenarios
+- Hyperparameter tuning for Isolation Forest
+- Hybrid scoring calibration
+- Real-time inference API
+- FastAPI backend
+- React dashboard
+- Session timeline visualisation
+- Streaming event ingestion
+- SIEM integration
+- Transaction monitoring integration
+
+---
+
+# Disclaimer
+
+VaultTrace is a research and hackathon prototype created for demonstrating authenticated session hijacking detection techniques.
+
+It is **not intended for production deployment** and makes **no claims regarding real-world fraud detection accuracy**.
